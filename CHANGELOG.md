@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.2.2] — 2026-12-14
+
+### Fixed
+
+- **Tailwind v4 (and any modern CSS color) no longer breaks the audit.** `getComputedStyle()` reports colors in the space they were written in, and Tailwind v4's palette is `oklch()`, so `contrastcap element` failed with `Invalid rgb string` and `page` / `summary` silently counted every such element as *skipped*, leaving "needs review" items unresolved. Text colors are now converted to sRGB in the browser (painted onto a 1×1 canvas and read back), which handles `oklch()`, `oklab()`, `lab()`, `color(display-p3 …)` and `color-mix()` exactly as drawn. The parser also gained a Node-side fallback for modern `rgb(r g b / a)`, `color(srgb …)`, `oklab()` and `oklch()`. On a Tailwind v4 test page: 6 skipped → 0.
+- **A child with its own text color was sampled as the parent's background.** Only the element's own text was hidden before the background screenshot, so in `<h1>White <span class="text-blue-400">blue</span></h1>` the blue glyphs were read as background: a white headline on near-black was reported at 3.23:1 (marginal) instead of 18.09:1. The text of every descendant is now hidden too (`color` and `-webkit-text-fill-color`, restored exactly afterward).
+
 ## [0.2.1] — 2026-11-17
 
 ### Changed

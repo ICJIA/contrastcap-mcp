@@ -3,6 +3,7 @@ import { validateUrl } from '../utils/urlValidate.js';
 import { validateSelector } from '../utils/selectorValidate.js';
 import { withPage } from '../browser.js';
 import { sampleBackgroundColor } from '../engine/pixelSampler.js';
+import { readElementMeta } from '../engine/elementMeta.js';
 import {
   contrastRatio,
   requiredRatio,
@@ -43,15 +44,7 @@ export async function checkElementContrast(params) {
         throw new Error('Element has zero size');
       }
 
-      const meta = await element.evaluate((el) => {
-        const cs = getComputedStyle(el);
-        return {
-          color:      cs.color,
-          fontSize:   cs.fontSize,
-          fontWeight: cs.fontWeight,
-          text:       (el.textContent || '').trim(),
-        };
-      });
+      const meta = await readElementMeta(element);
 
       const fgPx = parseFloat(meta.fontSize);
       const large = isLargeText(fgPx, meta.fontWeight);

@@ -22,11 +22,24 @@ export async function sampleBackgroundColor(page, elementHandle, box, fgColorCss
     height: Math.max(1, Math.floor(box.height)),
   };
 
-  // Save the prior inline `style.color` so we restore exactly — clearing
-  // inline style would lose an author-set inline color.
+  // Hide the text of the element AND its descendants. A child with its own
+  // color (e.g. <h1>Every link is a <span class="text-blue-400">first
+  // impression</span></h1>) otherwise stays visible and its glyphs are
+  // sampled as "background". Each node's prior inline color (value and
+  // priority) is saved so it is restored exactly.
   await elementHandle.evaluate((el) => {
-    el.dataset._ccPrevInlineColor = el.style.color || '';
-    el.style.color = 'transparent';
+    const nodes = [el, ...el.querySelectorAll('*')];
+    el.__ccPrevColors = nodes.map((n) => [
+      n,
+      n.style.getPropertyValue('color'),
+      n.style.getPropertyPriority('color'),
+      n.style.getPropertyValue('-webkit-text-fill-color'),
+      n.style.getPropertyPriority('-webkit-text-fill-color'),
+    ]);
+    for (const n of nodes) {
+      n.style.setProperty('color', 'transparent', 'important');
+      n.style.setProperty('-webkit-text-fill-color', 'transparent', 'important');
+    }
   });
 
   let buffer;
@@ -34,8 +47,11 @@ export async function sampleBackgroundColor(page, elementHandle, box, fgColorCss
     buffer = await page.screenshot({ clip, type: 'png', omitBackground: false });
   } finally {
     await elementHandle.evaluate((el) => {
-      el.style.color = el.dataset._ccPrevInlineColor || '';
-      delete el.dataset._ccPrevInlineColor;
+      for (const [n, c, cp, f, fp] of el.__ccPrevColors || []) {
+        if (c) n.style.setProperty('color', c, cp); else n.style.removeProperty('color');
+        if (f) n.style.setProperty('-webkit-text-fill-color', f, fp); else n.style.removeProperty('-webkit-text-fill-color');
+      }
+      delete el.__ccPrevColors;
     }).catch(() => { /* element may have detached — acceptable */ });
   }
 

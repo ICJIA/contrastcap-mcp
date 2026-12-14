@@ -3,6 +3,7 @@ import { validateUrl } from '../utils/urlValidate.js';
 import { withPage } from '../browser.js';
 import { runContrastAudit, selectorFromNode, axeColors } from '../engine/axeRunner.js';
 import { sampleBackgroundColor } from '../engine/pixelSampler.js';
+import { readElementMeta } from '../engine/elementMeta.js';
 import {
   contrastRatio,
   requiredRatio,
@@ -16,17 +17,6 @@ function withinMarginalDelta(ratio, required) {
   return ratio < required + CONFIG.MARGINAL_DELTA && ratio >= required;
 }
 
-async function elementMeta(element) {
-  return element.evaluate((el) => {
-    const cs = getComputedStyle(el);
-    return {
-      color:      cs.color,
-      fontSize:   cs.fontSize,   // always resolved to "NNpx"
-      fontWeight: cs.fontWeight,
-      text:       (el.textContent || '').trim(),
-    };
-  });
-}
 
 /**
  * Resolve a single axe `incomplete` node via pixel sampling.
@@ -51,7 +41,7 @@ async function resolveIncomplete(page, node, level) {
       return { kind: 'skipped', reason: 'zero-size element' };
     }
 
-    const meta = await elementMeta(element);
+    const meta = await readElementMeta(element);
     const fgPx = parseFloat(meta.fontSize);
     const large = isLargeText(fgPx, meta.fontWeight);
     const required = requiredRatio(large, level);

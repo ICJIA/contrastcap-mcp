@@ -96,6 +96,37 @@ describe('parseRgbString', () => {
   });
 });
 
+// Tailwind v4 defines its palette in oklch(), so getComputedStyle reports
+// "oklch(…)" on such pages; before 0.2.2 every one of those elements threw
+// "Invalid rgb string" (`element`) or was silently skipped (`page`).
+describe('parseRgbString — CSS Color 4 forms', () => {
+  const hex = (c) => contrastCalc.cssColorToHex(c);
+  it('parses oklch() to the sRGB Tailwind v4 publishes', () => {
+    assert.equal(hex('oklch(0.707 0.165 254.624)'), '#51a2ff'); // blue-400
+    assert.equal(hex('oklch(0.623 0.214 259.815)'), '#2b7fff'); // blue-500
+  });
+  it('accepts a percentage lightness, an alpha and "none"', () => {
+    assert.equal(hex('oklch(70.7% 0.165 254.624 / 0.5)'), '#51a2ff');
+    assert.equal(hex('oklch(1 0 none)'), '#ffffff');
+    assert.equal(hex('oklch(0 0 0)'), '#000000');
+  });
+  it('parses oklab()', () => {
+    assert.equal(hex('oklab(0.62796 0.22486 0.12585)'), '#ff0000');
+  });
+  it('parses modern space-separated rgb()', () => {
+    assert.deepEqual(parseRgbString('rgb(10 20 30 / 0.5)'), { r: 10, g: 20, b: 30 });
+    assert.deepEqual(parseRgbString('rgb(100% 0% 50%)'), { r: 255, g: 0, b: 128 });
+  });
+  it('parses color(srgb …)', () => {
+    assert.deepEqual(parseRgbString('color(srgb 1 0.5 0 / 0.2)'), { r: 255, g: 128, b: 0 });
+  });
+  it('still rejects what it cannot convert', () => {
+    assert.throws(() => parseRgbString('color(display-p3 1 0 0)'));
+    assert.throws(() => parseRgbString('lab(50 20 30)'));
+    assert.throws(() => parseRgbString('oklch(0.5 0.1)'));
+  });
+});
+
 describe('cssColorToHex', () => {
   // axe-core reports violation colors as hex (Color.toHexString()), while
   // getComputedStyle yields rgb()/rgba() — both formats must be accepted.
