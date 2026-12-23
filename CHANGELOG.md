@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.2.3] — 2026-12-23
+
+### Fixed
+
+- **Chart labels were reported as failures when they were readable.** Text in an SVG is painted with `fill`, but contrastcap read `color` (black unless a page sets it) and, because it hid text by `color` too, photographed the label's own glyphs as its background. A `#666666` label on white (5.74:1, a pass) came out as black on `#6f6f6f` at 4.18:1. SVG text is now measured by its `fill`, and its fill and stroke are hidden while the background is sampled. Text with no fill, or filled with a gradient or pattern, is reported as not measured.
+
 ## [0.2.2] — 2026-12-14
 
 ### Fixed

@@ -27,19 +27,17 @@ export async function sampleBackgroundColor(page, elementHandle, box, fgColorCss
   // impression</span></h1>) otherwise stays visible and its glyphs are
   // sampled as "background". Each node's prior inline color (value and
   // priority) is saved so it is restored exactly.
+  // SVG text is painted with fill and stroke, so those are hidden too, on text
+  // elements only: a shape behind the text is background.
   await elementHandle.evaluate((el) => {
+    const props = (n) => (n instanceof SVGTextContentElement
+      ? ['color', '-webkit-text-fill-color', 'fill', 'stroke']
+      : ['color', '-webkit-text-fill-color']);
     const nodes = [el, ...el.querySelectorAll('*')];
-    el.__ccPrevColors = nodes.map((n) => [
-      n,
-      n.style.getPropertyValue('color'),
-      n.style.getPropertyPriority('color'),
-      n.style.getPropertyValue('-webkit-text-fill-color'),
-      n.style.getPropertyPriority('-webkit-text-fill-color'),
-    ]);
-    for (const n of nodes) {
-      n.style.setProperty('color', 'transparent', 'important');
-      n.style.setProperty('-webkit-text-fill-color', 'transparent', 'important');
-    }
+    el.__ccPrevStyles = nodes.flatMap((n) => props(n).map((prop) => [
+      n, prop, n.style.getPropertyValue(prop), n.style.getPropertyPriority(prop),
+    ]));
+    for (const [n, prop] of el.__ccPrevStyles) n.style.setProperty(prop, 'transparent', 'important');
   });
 
   let buffer;
@@ -47,11 +45,10 @@ export async function sampleBackgroundColor(page, elementHandle, box, fgColorCss
     buffer = await page.screenshot({ clip, type: 'png', omitBackground: false });
   } finally {
     await elementHandle.evaluate((el) => {
-      for (const [n, c, cp, f, fp] of el.__ccPrevColors || []) {
-        if (c) n.style.setProperty('color', c, cp); else n.style.removeProperty('color');
-        if (f) n.style.setProperty('-webkit-text-fill-color', f, fp); else n.style.removeProperty('-webkit-text-fill-color');
+      for (const [n, prop, value, priority] of el.__ccPrevStyles || []) {
+        if (value) n.style.setProperty(prop, value, priority); else n.style.removeProperty(prop);
       }
-      delete el.__ccPrevColors;
+      delete el.__ccPrevStyles;
     }).catch(() => { /* element may have detached — acceptable */ });
   }
 

@@ -15,8 +15,12 @@
 export async function readElementMeta(element) {
   return element.evaluate((el) => {
     const cs = getComputedStyle(el);
-    let color = cs.color;
-    if (!/^rgba?\(\s*[\d.]+\s*,/i.test(color)) {
+    // Text in an SVG is painted with `fill`; `color` has no effect on it.
+    let color = el instanceof SVGTextContentElement ? cs.fill : cs.color;
+    // No fill, or a gradient or pattern: there is no one color to measure.
+    // Returned as it is, so the caller reports the element as not measured.
+    const unpainted = el instanceof SVGTextContentElement && (color === 'none' || /url\(/i.test(color));
+    if (!unpainted && !/^rgba?\(\s*[\d.]+\s*,/i.test(color)) {
       try {
         const canvas = document.createElement('canvas');
         canvas.width = canvas.height = 1;

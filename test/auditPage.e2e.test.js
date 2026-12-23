@@ -27,8 +27,17 @@ const FIXTURE = `<!doctype html>
   <div style="background:linear-gradient(90deg,#000000,#1a1a1a);padding:8px">
     <h2 id="two-tone" style="color:#ffffff;font:900 64px/1 Arial,sans-serif;width:520px;margin:0">WWW <span style="color:#3b82f6">MMMMMMMMMM MMMMMMMMMM</span></h2>
   </div>
+  <!-- Chart labels: painted with fill, whatever color says. -->
+  <svg width="300" height="120" style="display:block;color:#000000">
+    <image href="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" width="300" height="120" preserveAspectRatio="none"/>
+    <rect width="300" height="120" fill="#ffffff"/>
+    <text id="svg-good" x="10" y="20" font-size="11" style="fill:#666666">20,000</text>
+    <text id="svg-bad" x="10" y="60" font-size="11" fill="#bbbbbb">30,000</text>
+  </svg>
 </body>
 </html>`;
+
+const NO_FILL = `<!doctype html><title>no fill</title><svg width="300" height="60"><text id="svg-none" x="10" y="40" font-size="20" fill="none" stroke="#000000">40,000</text></svg>`;
 
 describe('auditPage e2e (requires Chromium)', () => {
   let server;
@@ -37,7 +46,7 @@ describe('auditPage e2e (requires Chromium)', () => {
   before(async () => {
     server = createServer((req, res) => {
       res.writeHead(200, { 'content-type': 'text/html' });
-      res.end(FIXTURE);
+      res.end(req.url === '/no-fill' ? NO_FILL : FIXTURE);
     });
     await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
     url = `http://127.0.0.1:${server.address().port}/`;
@@ -46,6 +55,21 @@ describe('auditPage e2e (requires Chromium)', () => {
   after(async () => {
     await closeBrowser();
     await new Promise((resolve) => server.close(resolve));
+  });
+
+  it('measures SVG text by its fill, and never takes its glyphs for background', async () => {
+    const good = await checkElementContrast({ url, selector: '#svg-good' });
+    assert.equal(good.foreground, '#666666');
+    assert.equal(good.background, '#ffffff');
+    assert.equal(good.pass, true);
+    const bad = await checkElementContrast({ url, selector: '#svg-bad' });
+    assert.equal(bad.foreground, '#bbbbbb');
+    assert.equal(bad.background, '#ffffff');
+    assert.equal(bad.pass, false);
+    // Text with no fill has no one color: an error, not a made-up ratio.
+    await assert.rejects(checkElementContrast({ url: `${url}no-fill`, selector: '#svg-none' }));
+    const page = await auditPage(url, 'AA');
+    assert.ok(!page.failures.some((f) => f.text === '20,000'), 'a readable chart label must not be a failure');
   });
 
   it('completes on a page with a definite axe violation and reports it', async () => {
