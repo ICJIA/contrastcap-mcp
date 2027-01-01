@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.3.1] — 2027-01-01
+
+### Fixed
+
+- **On Linux, a text that something else overlaps at its edge could be given a ratio that is too low.** Chrome smooths letters there in red, green and blue apart, so the edge of a neighboring label can cover the red of a pixel and leave its blue clear. Such pixels were counted as the text itself (9.03:1 where 11.55:1 is right). The three are now judged apart. No text passed because of this.
+
 ## [0.3.0] — 2027-01-01
 
 Results change in this version: some texts that passed now fail, and some that failed now pass. Pages with text over pictures, gradients or layers are worth auditing again.

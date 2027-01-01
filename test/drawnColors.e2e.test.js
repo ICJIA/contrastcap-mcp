@@ -21,6 +21,8 @@ const CASES = {
   'fade-out': `<div style="position:relative;width:200px"><p id="it" ${P}">${WORDS}</p><div style="position:absolute;inset:0;background:linear-gradient(90deg,#fff0 40px,#fff 90px)"></div></div>`,
 };
 const FINE = `<p id="it" ${P};width:600px;background:linear-gradient(90deg,#fff 400px,#000 400px)">${WORDS}</p>`;
+// Linux smooths letters in red, green and blue apart: the edge of something in front can cover the red of a pixel only.
+const red = (width) => `<div style="position:relative;width:300px"><p id="it" ${P}">${WORDS}</p><div style="position:absolute;top:0;bottom:0;left:0;width:20px;background:#fff"></div><div style="position:absolute;top:0;bottom:0;left:20px;width:${width}px;background:#f00;mix-blend-mode:lighten"></div></div>`;
 const COVERED = `<div style="position:relative"><p id="it" ${P}">${WORDS}</p><div style="position:absolute;inset:0;background:#fff"></div></div>`;
 
 describe('colors as drawn (requires Chromium)', () => {
@@ -35,7 +37,7 @@ describe('colors as drawn (requires Chromium)', () => {
       }
       const strict = name === 'strict';
       res.writeHead(200, { 'content-type': 'text/html', ...(strict ? { 'content-security-policy': "default-src 'self'" } : {}) });
-      const body = strict ? `<link rel="stylesheet" href="/s.css"><div class="g"><p id="it">${WORDS}</p></div>` : CASES[name] ?? { fine: FINE, covered: COVERED }[name];
+      const body = strict ? `<link rel="stylesheet" href="/s.css"><div class="g"><p id="it">${WORDS}</p></div>` : CASES[name] ?? { fine: FINE, covered: COVERED, 'red edge': red(1), 'red layer': red(40) }[name];
       res.end(`<!doctype html><html lang="en"><title>t</title><body>${body}</body></html>`);
     });
     await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
@@ -67,6 +69,13 @@ describe('colors as drawn (requires Chromium)', () => {
     const el = await checkElementContrast({ url: `${url}fine`, selector: '#it' });
     assert.equal(el.ratio, 21);
     assert.equal(el.backgroundSource, 'pixel-sample');
+  });
+
+  it('leaves out an edge that covers one of red, green and blue, and counts a layer that does', async () => {
+    const edge = await checkElementContrast({ url: `${url}red%20edge`, selector: '#it' });
+    assert.equal(edge.ratio, 21, JSON.stringify(edge));
+    const layer = await checkElementContrast({ url: `${url}red%20layer`, selector: '#it' });
+    assert.equal(layer.pass, false, JSON.stringify(layer));
   });
 
   it('gives no ratio for a text that is covered', async () => {
