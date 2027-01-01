@@ -127,14 +127,24 @@ async function look(page, element, { paint, round }, view, seen, until) {
   if (!plain) {
     const dark = await shot('#000', true);
     const light = await shot('#fff', true);
-    const through = new Float32Array(width * height);
-    for (let i = 0; i < through.length; i++) through[i] = Math.max(0, ...[0, 1, 2].map((k) => light.rgb[i * 3 + k] - dark.rgb[i * 3 + k])) / 255;
-    // Next to none: cut off or covered. Covered in part, with a pixel that is
-    // clear or covered no more than two away: the soft edge of what lies
-    // there, or a sliver of it. Covered in part and further in than that, the
-    // words are faded by what lies over them, and it counts.
-    const most = through.reduce((x, y) => Math.max(x, y), 0);
-    const state = Uint8Array.from(through, (t) => (most < 0.01 || t < most / 20 ? 0 : t >= most * 0.95 ? 2 : 1));
+    // Red, green and blue apart: letters are smoothed in each by itself on
+    // some machines (Linux), so the edge of one can cover the red of a pixel
+    // and leave its blue clear. Each is compared with the most that comes
+    // through of it anywhere; one that hardly comes through says nothing.
+    const through = (i, k) => Math.max(0, light.rgb[i * 3 + k] - dark.rgb[i * 3 + k]);
+    const most = [0, 0, 0];
+    for (let i = 0; i < wanted.length; i++) for (const k of [0, 1, 2]) most[k] = Math.max(most[k], through(i, k));
+    const telling = [0, 1, 2].filter((k) => most[k] >= 3 && most[k] >= Math.max(...most) / 4);
+    // Next to none in any: cut off or covered (0). Clear in all (2). Covered
+    // in part (1), with a pixel that is clear or covered no more than two
+    // away: the soft edge of what lies there, or a sliver of it. Covered in
+    // part and further in than that, the words are faded by what lies over
+    // them, and it counts.
+    const state = new Uint8Array(width * height);
+    for (let i = 0; i < state.length; i++) {
+      if (telling.every((k) => through(i, k) < most[k] / 20)) continue;
+      state[i] = telling.every((k) => through(i, k) >= Math.min(most[k] * 0.95, most[k] - 2)) ? 2 : 1;
+    }
     for (let i = 0; i < wanted.length; i++) {
       if (i % 4096 === 0) inTime(until);
       if (!wanted[i] || state[i] === 2) continue;
