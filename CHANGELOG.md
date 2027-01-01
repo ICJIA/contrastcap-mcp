@@ -2,6 +2,24 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.3.0] — 2027-01-01
+
+Results change in this version: some texts that passed now fail, and some that failed now pass. Pages with text over pictures, gradients or layers are worth auditing again.
+
+### Fixed
+
+- **Text faded by something other than its color passed when it should have failed.** The text color came from the style sheet, so opacity (its own or a parent's), a filter, a blend or a pale layer in front was not seen: text drawn at 2.8:1 was reported at about 21:1. The color is now read from the page as it is drawn.
+- **A narrow dark or pale band behind the words could be missed.** Fifteen points stood for the whole background. Every pixel behind the words is now compared, and the lowest ratio counts.
+- **Background beside the words counted as if it were behind them.** In a wide box with a gradient, the far end could fail a short text that does not reach it. Only what lies behind the words counts now.
+- An outline or a shadow around the letters is compared with the letters too.
+- A half-transparent text color was measured as if it were solid.
+
+### Changed
+
+- **No color is suggested for a faded text,** because the new color would be faded too. A `note` gives the color in the style sheet and the color drawn.
+- Text whose colors cannot be read (covered, cut off, no one color, or a background that moves) is counted under `skipped`; `element` reports an error. It used to be given a ratio.
+- The note about a varying background says that the ratio is the lowest of all its pixels.
+
 ## [0.2.3] — 2026-12-23
 
 ### Fixed
