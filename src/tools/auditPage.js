@@ -2,7 +2,7 @@ import { CONFIG, log } from '../config.js';
 import { validateUrl } from '../utils/urlValidate.js';
 import { withPage } from '../browser.js';
 import { runContrastAudit, selectorFromNode, axeColors } from '../engine/axeRunner.js';
-import { sampleBackgroundColor } from '../engine/pixelSampler.js';
+import { measureDrawnColors } from '../engine/drawnColors.js';
 import { readElementMeta } from '../engine/elementMeta.js';
 import {
   contrastRatio,
@@ -18,11 +18,15 @@ function withinMarginalDelta(ratio, required) {
 }
 
 
+export const VARIES_NOTE = 'The background varies behind the text. The ratio is the lowest of all its pixels.';
+export const fadedNote = ({ faded, foreground }) =>
+  `The style sheet gives ${faded}, but the text is drawn as ${foreground}: its opacity, a filter, a blend or something in front of it changes it. Fix that, rather than the color.`;
+
 /**
  * Resolve a single axe `incomplete` node via pixel sampling.
  * Returns one of: { kind: 'pass' | 'fail' | 'warning' | 'skipped', entry? }
  */
-async function resolveIncomplete(page, node, level) {
+async function resolveIncomplete(page, node, level, until) {
   const selector = selectorFromNode(node);
   if (!selector || Array.isArray(node.target[0])) {
     // Nested context (shadow DOM or iframe) — we can't reach it via page.$()
@@ -46,10 +50,9 @@ async function resolveIncomplete(page, node, level) {
     const large = isLargeText(fgPx, meta.fontWeight);
     const required = requiredRatio(large, level);
 
-    const fgHex = cssColorToHex(meta.color);
-
-    const bg = await sampleBackgroundColor(page, element, box, meta.color);
-    const ratio = contrastRatio(fgHex, bg.hex);
+    const drawn = await measureDrawnColors(page, element, until);
+    if (!drawn) return { kind: 'skipped', reason: 'its colors could not be read' };
+    const { ratio, foreground: fgHex, background: bgHex } = drawn;
 
     const passes = ratio >= required;
     const marginal = !passes ? false : withinMarginalDelta(ratio, required);
@@ -64,20 +67,22 @@ async function resolveIncomplete(page, node, level) {
       fontWeight:   meta.fontWeight,
       isLargeText:  large,
       foreground:   fgHex,
-      background:   bg.hex,
-      backgroundSource: bg.source,
+      background:   bgHex,
+      backgroundSource: drawn.highVariance ? 'pixel-sample-over-image' : 'pixel-sample',
     };
 
     if (!passes) {
-      base.suggestion = suggestFix(fgHex, bg.hex, large, level);
+      // A new color would be faded like the present one: none is suggested then.
+      if (drawn.faded) base.note = fadedNote(drawn);
+      else base.suggestion = suggestFix(fgHex, bgHex, large, level);
       return { kind: 'fail', entry: base };
     }
 
     // Passes — but mark warning if marginal or over high-variance background.
-    if (marginal || bg.highVariance) {
+    if (marginal || drawn.highVariance) {
       const notes = [];
       if (marginal) notes.push(`Ratio within ${CONFIG.MARGINAL_DELTA} of threshold — marginal.`);
-      if (bg.highVariance) notes.push('Background sampled from gradient or image — may vary at other positions.');
+      if (drawn.highVariance) notes.push(VARIES_NOTE);
       base.note = notes.join(' ');
       return { kind: 'warning', entry: base };
     }
@@ -200,8 +205,10 @@ export async function auditPage(url, level) {
       let result;
       try {
         result = await raceWithTimeout(
-          resolveIncomplete(page, node, level),
-          CONFIG.ELEMENT_TIMEOUT,
+          // The measurement keeps to the time itself, and puts the page back.
+          // The race is for a page that no longer answers.
+          resolveIncomplete(page, node, level, performance.now() + CONFIG.ELEMENT_TIMEOUT),
+          CONFIG.ELEMENT_TIMEOUT + 2000,
           'element timeout',
         );
       } catch (err) {

@@ -8,7 +8,7 @@
 
 **MCP server and command-line tool for automated WCAG contrast auditing via pixel-level analysis.**
 
-`contrastcap` resolves the "needs review" gap that axe-core and SiteImprove leave behind. When text sits over a complex background (gradient, image, semi-transparent overlay), axe can't determine the rendered contrast ratio from the DOM alone and marks the element `incomplete`. `contrastcap` loads the page in headless Chromium, screenshots the element region with the text hidden, samples actual rendered pixels, and returns a decisive pass / fail / warning with a concrete hex color suggestion for failures.
+`contrastcap` resolves the "needs review" gap that axe-core and SiteImprove leave behind. When text sits over a complex background (gradient, image, semi-transparent overlay), axe can't determine the rendered contrast ratio from the DOM alone and marks the element `incomplete`. `contrastcap` loads the page in headless Chromium, reads the text's color and its background from the page as it is drawn, at every pixel behind the words, and returns a decisive pass / fail / warning with a concrete hex color suggestion for failures.
 
 Built for the same triage workflow as `@icjia/lightcap` and `@icjia/viewcap` — stdio transport, ESM, minimal token footprint, `get_status` tool, `publish.sh`.
 
@@ -172,7 +172,7 @@ Returns:
       "foreground": "#ffffff",
       "background": "#5a7a91",
       "backgroundSource": "pixel-sample-over-image",
-      "note": "Ratio within 0.3 of threshold — marginal. Background sampled from gradient or image — may vary at other positions."
+      "note": "Ratio within 0.3 of threshold — marginal. The background varies behind the text. The ratio is the lowest of all its pixels."
     }
   ]
 }
@@ -191,7 +191,7 @@ Single-element check. Use this to verify a fix without re-running the full page 
 }
 ```
 
-Returns a single-element object with `pass: true|false`, the measured `ratio`, `foreground`, `background`, and a `suggestion` hex if failing.
+Returns a single-element object with `pass: true|false`, the measured `ratio`, `foreground`, `background`, and, if failing, a `suggestion` hex, or a `note` where the text is faded by something other than its color.
 
 ### `get_status`
 
@@ -207,12 +207,12 @@ Server + axe-core + Playwright versions, plus a non-blocking npm update check.
 4. For every `incomplete` (needs-review) node — plus any ratio-less pass:
    - Scroll into view
    - Read computed `color`, `fontSize` (always resolved to px), `fontWeight`
-   - Save the element's prior inline `color`, set it to `transparent`, screenshot the bounding box, then restore
-   - Decode pixels via `sharp`, sample on a 5×3 grid
-   - If per-channel stddev > 15, treat as gradient/image and use worst-case pixel (darkest on light text, lightest on dark text)
-   - Otherwise take the median per channel
-   - Compute the WCAG 2.1 ratio and compare against the required threshold
-5. For failures, compute a hex color suggestion via 16-iteration HSL-lightness binary search in both directions; return whichever candidate has the smaller `|ΔL|` from the original foreground.
+   - Hide the text and take a picture of what lies behind it; paint the place of the words in the text's own color and take a second one; then put the page back as it was. Opacity, a filter, a blend or a layer in front changes that paint as it changes the text, so the second picture holds the color a reader sees
+   - Where the pictures vary, black and white paint show which pixels are covered or cut off; those, and the soft edge of what covers them, are left out
+   - Compute the WCAG 2.1 ratio at every pixel behind the words, and compare the **lowest** with the required threshold. An outline or a shadow around the letters is compared with them too
+   - If per-channel stddev > 15, treat as gradient/image
+   - Text that cannot be read this way (covered, no one color, or a background that moves) is counted under `skipped`, never as a pass; `element` reports an error
+5. For failures, unless something other than its color fades the text (then a `note` says so, and no color is suggested), compute a hex color suggestion via 16-iteration HSL-lightness binary search in both directions; return whichever candidate has the smaller `|ΔL|` from the original foreground.
 6. Passes bump the `pass` count. Marginal passes or high-variance backgrounds are flagged as warnings, not failures.
 
 ### Limits & timeouts

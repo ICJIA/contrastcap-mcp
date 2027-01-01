@@ -2,17 +2,15 @@ import { CONFIG } from '../config.js';
 import { validateUrl } from '../utils/urlValidate.js';
 import { validateSelector } from '../utils/selectorValidate.js';
 import { withPage } from '../browser.js';
-import { sampleBackgroundColor } from '../engine/pixelSampler.js';
+import { measureDrawnColors } from '../engine/drawnColors.js';
 import { readElementMeta } from '../engine/elementMeta.js';
 import {
-  contrastRatio,
   requiredRatio,
-  cssColorToHex,
 } from '../engine/contrastCalc.js';
 import { suggestFix } from '../engine/colorSuggest.js';
 import { isLargeText } from '../utils/largeText.js';
 import { formatElementResult } from '../utils/formatResults.js';
-import { withAuditTimeout } from './auditPage.js';
+import { withAuditTimeout, fadedNote, VARIES_NOTE } from './auditPage.js';
 
 export async function checkElementContrast(params) {
   const level = params.level || CONFIG.DEFAULT_LEVEL;
@@ -50,9 +48,11 @@ export async function checkElementContrast(params) {
       const large = isLargeText(fgPx, meta.fontWeight);
       const required = requiredRatio(large, level);
 
-      const fgHex = cssColorToHex(meta.color);
-      const bg = await sampleBackgroundColor(page, element, box, meta.color);
-      const ratio = contrastRatio(fgHex, bg.hex);
+      const drawn = await measureDrawnColors(page, element, performance.now() + CONFIG.ELEMENT_TIMEOUT);
+      if (!drawn) {
+        throw new Error('The colors of this element could not be read: its text is covered or cut off, has no one color, or the page does not hold still');
+      }
+      const { ratio, foreground: fgHex, background: bgHex } = drawn;
       const pass = ratio >= required;
 
       const entry = {
@@ -65,15 +65,16 @@ export async function checkElementContrast(params) {
         fontWeight:  meta.fontWeight,
         isLargeText: large,
         foreground:  fgHex,
-        background:  bg.hex,
-        backgroundSource: bg.source,
+        background:  bgHex,
+        backgroundSource: drawn.highVariance ? 'pixel-sample-over-image' : 'pixel-sample',
       };
-      if (!pass) entry.suggestion = suggestFix(fgHex, bg.hex, large, level);
+      if (!pass && drawn.faded) entry.note = fadedNote(drawn);
+      else if (!pass) entry.suggestion = suggestFix(fgHex, bgHex, large, level);
       if (pass && (ratio < required + CONFIG.MARGINAL_DELTA)) {
         entry.note = `Ratio within ${CONFIG.MARGINAL_DELTA} of threshold — marginal.`;
       }
-      if (bg.highVariance && !entry.note) {
-        entry.note = 'Background sampled from gradient or image — may vary at other positions.';
+      if (drawn.highVariance && !entry.note) {
+        entry.note = VARIES_NOTE;
       }
 
       return formatElementResult({ url: page.url(), wcagLevel: level, entry });

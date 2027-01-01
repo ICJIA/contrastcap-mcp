@@ -15,7 +15,8 @@ const FIXTURE = `<!doctype html>
 <body style="margin:0">
   <p id="good" style="color:#000000;background:#ffffff;font-size:16px;padding:8px">Good contrast black on white</p>
   <p id="bad" style="color:#999999;background:#ffffff;font-size:14px;padding:8px">Low contrast gray on white</p>
-  <div style="background:linear-gradient(90deg,#222222,#888888);padding:8px">
+  <!-- As wide as its words, so that the pale end lies behind them. -->
+  <div style="background:linear-gradient(90deg,#222222,#888888);padding:8px;width:fit-content">
     <p id="grad" style="color:#ffffff;font-size:16px;margin:0">White text on wide dark gradient</p>
   </div>
   <p id="aaa-gap" style="color:#767676;background:#ffffff;font-size:14px;padding:8px">Passes AA at 4.54 but fails AAA</p>
